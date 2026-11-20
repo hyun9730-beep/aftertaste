@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aftertaste</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="hl" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="20" result="d"/>
+    <feGaussianBlur in="d" stdDeviation="9" result="b"/>
+    <feComponentTransfer in="b" result="t"><feFuncA type="linear" slope="5" intercept="-1.6"/></feComponentTransfer>
+    <feFlood flood-color="#FFB547"/>
+    <feComposite in2="t" operator="in" result="o"/>
+    <feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+</svg>
+
+<div id="stage">
+  <!-- background -->
+  <div id="wallTop" class="abs"></div>
+  <div id="wallLeft" class="abs"></div>
+  <img id="window" class="sprite" src="img/window.png" alt="">
+  <img id="door" class="sprite" src="img/door.png" alt="">
+  <img id="seated" class="sprite" src="img/seated.png" alt="">
+  <img id="customer" class="sprite" src="img/customer.png" alt="">
+  <img id="manager" class="sprite" src="img/manager.png" alt="점장">
+  <img id="lamp" class="sprite" src="img/lamp.png" alt="">
+  <div id="counter" class="abs"></div>
+  <div id="counterEdge" class="abs"></div>
+  <div id="floor" class="abs"></div>
+
+  <!-- interactive -->
+  <div id="espresso" class="hot" data-k="machine"><img src="img/espresso.png" alt="에스프레소 머신"></div>
+  <div id="pos" class="hot" data-k="pos"><img src="img/pos.png" alt="계산대">
+    <div id="posScreen"></div>
+  </div>
+  <div id="showcase" class="hot" data-k="case"><img src="img/showcase.png" alt="디저트 쇼케이스"></div>
+
+  <div id="brew" class="abs"><span id="brewTxt">추출 중…</span><div class="bar"><i id="brewBar"></i></div></div>
+
+  <!-- HUD -->
+  <div id="hudDay" class="card abs"><span id="dayTxt">1일차 근무 중</span><span id="clockTxt">10:00</span></div>
+  <div id="hudFund" class="card abs">
+    <div class="t">현재 모은 여행 자금</div>
+    <div class="v"><span id="fundTxt">0원</span> / <span id="goalTxt">1,000,000원</span></div>
+    <div class="bar"><i id="fundBar" style="width:0"></i></div>
+  </div>
+  <div id="hudTasks" class="card abs">
+    <div class="head"><span style="display:flex;align-items:center">오늘의 업무<span class="dot"></span></span><span class="arrow">▼</span></div>
+    <div class="body"><ul id="taskList"></ul></div>
+  </div>
+  <button id="btnSettings" class="iconBtn" aria-label="설정"><img src="img/btn-settings.png" alt=""></button>
+  <button id="btnHelp" class="iconBtn" aria-label="도움말"><img src="img/btn-help.png" alt=""></button>
+
+  <!-- popups -->
+  <div id="popMachine" class="popup card"><h3>음료 만들기 <span class="x" data-close>✕</span></h3><div class="opts" id="drinkOpts"></div></div>
+  <div id="popCase" class="popup card"><h3>디저트 꺼내기 <span class="x" data-close>✕</span></h3><div class="opts" id="dessertOpts"></div></div>
+  <div id="popPos" class="popup card"><h3>계산대 <span class="x" data-close>✕</span></h3>
+    <div class="cols"><div class="col"><b>손님 주문</b><div id="ppOrder"></div></div><div class="col"><b>준비한 메뉴 (트레이)</b><div id="ppTray"></div></div></div>
+    <div class="total"><span>예상 결제 금액</span><span id="ppTotal">0원</span></div>
+    <div class="btns"><button class="btn" id="btnClear">트레이 비우기</button><button class="btn primary" id="btnServe">서빙 &amp; 계산</button></div>
+  </div>
+  <div id="toast" class="card abs"></div>
+  <div id="chore" class="card abs"><div class="ct"><span id="choreTxt">매장 청소 중…</span><button id="choreStop">그만두기</button></div><div class="bar"><i id="choreBar"></i></div><div class="cs">작업하는 동안에는 손님을 응대할 수 없어요</div></div>
+  <button id="devEnd" class="abs" title="테스트용: 바로 마감 보고서로 이동">⏭ 바로 마감 (테스트)</button>
+
+  <!-- overlay -->
+  <div id="dim" class="abs"></div>
+  <div id="dialog" class="abs">
+    <div id="dlgName">손님</div>
+    <div id="dlgText"></div>
+    <button id="dlgNext">다음</button>
+  </div>
+  <div id="notice" class="card abs"><div class="ic">!</div><div><b>곧 근무가 종료돼요</b><span>30분 뒤 18:00에 마감해요. 조금만 더 힘내요!</span></div><span class="x" id="noticeX">✕</span></div>
+  <div id="mgDim" class="abs"></div>
+  <div id="mg" class="abs card">
+    <div class="mghead"><h3>커피 제조</h3><button class="mgclose" id="mgClose">닫기 <span>⊗</span></button></div>
+    <div class="mgorder"><b>현재 주문</b><span><span id="mgOrder"></span><span class="who" id="mgWho"></span></span></div>
+    <div class="track"><i id="mgTrack"></i></div>
+    <div class="labels" id="mgLabels"></div>
+    <div class="body" id="mgBody"></div>
+  </div>
+  <div id="report" class="abs"></div>
+  <div id="modal" class="card abs"></div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
