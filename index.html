@@ -30,6 +30,9 @@
   <img id="seated" class="sprite" src="img/seated.png" alt="">
   <img id="customer" class="sprite" src="img/customer.png" alt="">
   <img id="manager" class="sprite" src="img/manager.png" alt="점장">
+  <!-- coworker art removed for now; add src="img/jihun.png" / "img/yeonju.png" back when the new art arrives -->
+  <img id="coworker" class="sprite noart" alt="지훈">
+  <img id="coworker2" class="sprite noart" alt="연주">
   <img id="lamp" class="sprite" src="img/lamp.png" alt="">
   <div id="counter" class="abs"></div>
   <div id="counterEdge" class="abs"></div>
@@ -59,7 +62,7 @@
   <button id="btnHelp" class="iconBtn" aria-label="도움말"><img src="img/btn-help.png" alt=""></button>
 
   <!-- popups -->
-  <div id="popMachine" class="popup card"><h3>음료 만들기 <span class="x" data-close>✕</span></h3><div class="opts" id="drinkOpts"></div></div>
+  <div id="popMachine" class="popup card"><h3>음료 만들기 <span class="x" data-close>✕</span></h3><div class="cupInfo" id="cupInfo"></div><div class="opts" id="drinkOpts"></div><div class="washSep"></div><div class="opts"><button class="opt wash" id="dishOpt"></button><button class="opt wash" id="washOpt"></button></div></div>
   <div id="popCase" class="popup card"><h3>디저트 꺼내기 <span class="x" data-close>✕</span></h3><div class="opts" id="dessertOpts"></div></div>
   <div id="popPos" class="popup card"><h3>계산대 <span class="x" data-close>✕</span></h3>
     <div class="cols"><div class="col"><b>손님 주문</b><div id="ppOrder"></div></div><div class="col"><b>준비한 메뉴 (트레이)</b><div id="ppTray"></div></div></div>
@@ -68,7 +71,10 @@
   </div>
   <div id="toast" class="card abs"></div>
   <div id="chore" class="card abs"><div class="ct"><span id="choreTxt">매장 청소 중…</span><button id="choreStop">그만두기</button></div><div class="bar"><i id="choreBar"></i></div><div class="cs">작업하는 동안에는 손님을 응대할 수 없어요</div></div>
-  <button id="devEnd" class="abs" title="테스트용: 바로 마감 보고서로 이동">⏭ 바로 마감 (테스트)</button>
+  <button id="devEnd" class="abs" title="테스트용: 바로 마감 보고서로 이동">바로 마감 (테스트)</button>
+  <button id="devJump" class="abs devbtn" title="테스트용: 시계를 17:45로">17:45로 이동 (테스트)</button>
+  <button id="devDay3" class="abs devbtn2" style="left:900px">3일차 16:00 거스름돈 (테스트)</button>
+  <button id="devDay4" class="abs devbtn2" style="left:1420px">4일차 점장 추궁 (테스트)</button>
 
   <!-- overlay -->
   <div id="dim" class="abs"></div>
@@ -76,18 +82,52 @@
     <div id="dlgName">손님</div>
     <div id="dlgText"></div>
     <button id="dlgNext">다음</button>
+    <div id="dlgChoices"></div>
   </div>
   <div id="notice" class="card abs"><div class="ic">!</div><div><b>곧 근무가 종료돼요</b><span>30분 뒤 18:00에 마감해요. 조금만 더 힘내요!</span></div><span class="x" id="noticeX">✕</span></div>
   <div id="mgDim" class="abs"></div>
   <div id="mg" class="abs card">
-    <div class="mghead"><h3>커피 제조</h3><button class="mgclose" id="mgClose">닫기 <span>⊗</span></button></div>
-    <div class="mgorder"><b>현재 주문</b><span><span id="mgOrder"></span><span class="who" id="mgWho"></span></span></div>
+    <div class="mghead"><h3 id="mgTitle">커피 제조</h3><button class="mgclose" id="mgClose">닫기 <span>⊗</span></button></div>
+    <div class="mgorder"><b id="mgOrderLbl">현재 주문</b><span><span id="mgOrder"></span><span class="who" id="mgWho"></span></span></div>
     <div class="track"><i id="mgTrack"></i></div>
     <div class="labels" id="mgLabels"></div>
     <div class="body" id="mgBody"></div>
   </div>
   <div id="report" class="abs"></div>
   <div id="modal" class="card abs"></div>
+  <!-- first screen: the player's name -->
+  <div id="nameScreen" class="abs">
+    <div class="ncard card">
+      <h2>이름이 무엇인가요?</h2>
+      <p>게임 속에서 이 이름으로 불려요.</p>
+      <input id="nameInput" type="text" maxlength="8" placeholder="이름 입력" autocomplete="off" spellcheck="false">
+      <button class="btn primary" id="nameGo" disabled>시작하기 →</button>
+    </div>
+  </div>
+  <!-- prologue: chatting with a friend -->
+  <div id="prologue" class="abs">
+    <div class="pwall"></div><div class="pwall2"></div>
+    <img class="sprite" src="img/window.png" alt="" style="left:150px;top:200px;width:1000px">
+    <div class="pdesk"></div>
+    <div class="ptag card" id="proTag"></div>
+    <div class="ptools"><button id="proFast" class="pbtn">메시지 빠르게</button><button id="proSkip" class="pbtn">건너뛰기 ›</button></div>
+    <section class="pphone">
+      <header class="phead"><span class="pback">‹</span><span class="pavatar" id="proAv">수</span><div><b id="proWho">수민</b><small id="proRel">친구 · 1:1 채팅</small></div><span class="pdots">···</span></header>
+      <div class="pchat" id="proChat"></div>
+      <form class="pcompose" id="proForm" autocomplete="off">
+        <input id="proInput" type="text" placeholder="메시지 입력" aria-label="메시지 입력" spellcheck="false">
+        <button id="proSend" type="submit" aria-label="보내기">➤</button>
+      </form>
+    </section>
+    <div class="pend" id="proEnd">
+      <div class="pcard card" id="proCard">
+        <h2 id="proTitle"></h2>
+        <p class="psub" id="proSub"></p>
+        <div class="pgoal" id="proGoal"><span>여행 자금 목표</span><strong>1,000,000원</strong><div class="pbar"><i id="proGoalBar"></i></div></div>
+        <button class="btn primary pwide" id="proStart"></button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script src="script.js"></script>
