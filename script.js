@@ -24,6 +24,7 @@
   const GOAL = 1000000;
   const SALES_SHARE = 0.5;
   const CUPS_MAX = 5;
+  const MIN_SEC = 0.625;      // real seconds per game minute (a working day ≈ 5 minutes)
   const PATIENCE_RATE = 1.4;   // >1 = customers lose patience faster      // clean cups on hand; used cups must be washed  // the part-timer keeps 50% of what they sell (tips are kept in full)
   const LAST_DAY = 7;     // the game runs for 7 working days
   const DRINKS = {
@@ -40,6 +41,10 @@
     bread:{name:'우유 식빵', price:4000},
   };
   const ITEM = {...DRINKS, ...DESSERTS};
+  // day 1 has a short menu; everything else is added from day 2
+  const DAY1_MENU = ['americano','iced','latte','cookie','straw'];
+  const onMenu = k => S.day >= 2 || DAY1_MENU.includes(k);
+  const menuOf = obj => Object.entries(obj).filter(([k])=>onMenu(k));
   const isDessert = k => k in DESSERTS;
   const won = n => n.toLocaleString('ko-KR') + '원';
 
@@ -61,8 +66,6 @@
   function makeTasks(day){
     return [
       // goals climb every day: day 1 = 12 customers / 5 desserts → day 7 = 24 / 11
-      {id:'serve', text:`손님 ${12+2*(day-1)}명 응대하기`, goal:12+2*(day-1), done:false, report:`손님 ${12+2*(day-1)}명 응대 완료`},
-      {id:'dessert', text:`디저트 ${5+(day-1)}개 판매하기`, goal:5+(day-1), done:false, report:`디저트 ${5+(day-1)}개 판매 완료`},
       {id:'perfect', text:'주문 실수 · 놓친 손님 0명', goal:0, done:false, endOnly:true, report:'주문 실수 · 놓친 손님 0명 달성'},
       {id:'machine', text:'[마감] 커피 머신 세척하기', done:false, chore:true, viaMachine:true, mins:15, verb:'커피 머신 세척 중', report:'커피 머신 세척 완료'},
       {id:'clean', text:'[마감] 매장 청소하기', done:false, chore:true, mins:20, verb:'매장 청소 중', report:'매장 청소 완료'},
@@ -76,6 +79,7 @@
   let managerBusy = false;
   const MATE = '지훈';
   const nm = () => (S && S.name) || '알바생';
+  const me = (text, extra) => Object.assign({name:'', mono:true, text}, extra || {});   // the player's inner voice
   const fill = t => (t || '').replace(/\{name\}/g, nm());   // coworker's name
   function mateShow(center){ const m = $('#coworker'); m.classList.toggle('center', !!center); m.classList.add('show','talk'); }
   function mateHide(){ $('#coworker').classList.remove('show','talk'); }
@@ -84,6 +88,13 @@
   function mate2Show(){ $('#coworker2').classList.add('show','talk'); }
   function mate2Hide(){ $('#coworker2').classList.remove('show','talk'); }
   const bond = n => { S.bond = (S.bond||0) + n; save(); };
+  function morningThought(){
+    if(S.day < 2 || S.lastEarned == null) return [];
+    const left = Math.max(0, GOAL - S.fund), daysLeft = LAST_DAY - S.day + 1;
+    if(S.lastEarned < 100000) return [me(`(어제는 ${won(S.lastEarned)}밖에 못 벌었네… 오늘은 더 힘내서 벌어 보자! 여행 꼭 가야지!)`, {reply:'좋아, 힘내자!'})];
+    if(left > 0 && left / daysLeft > 150000) return [me(`(목표까지 아직 ${won(left)}… 남은 ${daysLeft}일 동안 하루 ${won(Math.ceil(left/daysLeft/1000)*1000)}씩은 벌어야 해.)`, {reply:'…서두르자.'})];
+    return [me(`(어제 ${won(S.lastEarned)} 벌었다! 이 페이스면 수민이랑 여행 갈 수 있겠어.)`, {reply:'오늘도 파이팅!'})];
+  }
   function managerIn(){ const m = $('#manager'); m.className='sprite'; void m.offsetWidth; m.classList.add('in'); managerBusy = true; }
   function managerOut(){ const m = $('#manager'); if(!m.classList.contains('in')){ managerBusy=false; return; }
     m.classList.add('out'); setTimeout(()=>{ m.className='sprite'; managerBusy=false; spawnIn = Math.max(spawnIn, 1.5); }, 1100); }
@@ -108,6 +119,10 @@
     $('#customer').after(el);
     const q = {el, waited:0, max: Math.max(32, 52 - S.day*3) + Math.random()*8};
     queue.push(q); layoutQueue();
+    if(queue.length + (cust ? 1 : 0) >= 3 && !D.crowdWarned){
+      D.crowdWarned = true;
+      showNotice('손님이 밀려 있어요!', '지금 손님이 기다리고 있어요! 서둘러야 해요!');
+    }
     void el.offsetWidth; el.classList.add('in');
     sfx.door(); renderPOS();
   }
@@ -175,10 +190,8 @@
   function renderTasks(){
     $('#taskList').innerHTML = D.tasks.map(t=>{
       let prog = '';
-      if(t.id==='serve') prog = ` (${Math.min(D.served,t.goal)}/${t.goal})`;
-      if(t.id==='dessert') prog = ` (${Math.min(D.desserts,t.goal)}/${t.goal})`;
       if(t.id==='perfect') prog = D.mistakes||D.lost ? ' (실패)' : '';
-      if(t.chore) prog = closingOpen() ? (t.viaMachine ? ' · 머신에서' : '') : ' · 17:30~';
+      if(t.chore) prog = closingOpen() ? (t.viaMachine ? ' · 머신에서' : '') : ' · 17:00~';
       const act = t.chore && !t.viaMachine && !t.done ? `<button class="doBtn" data-chore="${t.id}" ${MG||!closingOpen()?'disabled':''}>하기</button>` : '';
       return `<li class="${t.done?'done':''}"><span class="box">${t.done?'✓':''}</span><span style="flex:1"><span class="txt">${t.text}${prog}</span></span>${act}</li>`;
     }).join('');
@@ -188,7 +201,7 @@
   function startChore(id){
     const t = D.tasks.find(x=>x.id===id);
     if(!t || t.done || !running || paused) return;
-    if(!closingOpen()){ toast('마감 업무는 17:30부터 할 수 있어요'); return; }
+    if(!closingOpen()){ toast('마감 업무는 17:00부터 할 수 있어요'); return; }
     if(MG){ toast('하던 작업을 먼저 끝내 주세요'); return; }
     closePops(); $('#hudTasks').classList.remove('open');
     openChore(id);
@@ -218,8 +231,6 @@
     D.tasks.forEach(t=>{
       if(t.done) return;
       let ok = false;
-      if(t.id==='serve') ok = D.served >= t.goal;
-      if(t.id==='dessert') ok = D.desserts >= t.goal;
       if(t.id==='perfect') ok = end && !D.mistakes && !D.lost && D.served>0;
       if(ok){
         t.done = true;   // today's tasks are a checklist only — no money attached
@@ -254,7 +265,7 @@
   function closePops(){ pops.forEach(p=>$(p).classList.remove('on')); document.querySelectorAll('.hot').forEach(h=>h.classList.remove('focus')); }
   function wants(k){ return cust && cust.state==='waiting' && cust.order.includes(k); }
   function openMachine(){
-    $('#drinkOpts').innerHTML = Object.entries(DRINKS).map(([k,v])=>
+    $('#drinkOpts').innerHTML = menuOf(DRINKS).map(([k,v])=>
       `<button class="opt" data-drink="${k}" ${tray.length>=5?'disabled':''}>
         <span>${v.name}</span><span class="p">${won(v.price)}</span></button>`).join('');
     const c = D.cups;
@@ -263,12 +274,12 @@
     $('#dishOpt').innerHTML = `<span>설거지하기</span><span class="p">${c.dirty ? `컵 ${c.dirty}개` : '씻을 컵 없음'}</span>`;
     $('#dishOpt').disabled = c.dirty <= 0;
     const mt = D.tasks.find(t=>t.id==='machine');
-    $('#washOpt').innerHTML = mt.done ? '<span>커피 머신 세척 완료 ✓</span>' : `<span>커피 머신 세척하기</span><span class="p">${closingOpen() ? '마감 업무' : '17:30부터'}</span>`;
+    $('#washOpt').innerHTML = mt.done ? '<span>커피 머신 세척 완료 ✓</span>' : `<span>커피 머신 세척하기</span><span class="p">${closingOpen() ? '마감 업무' : '17:00부터'}</span>`;
     $('#washOpt').disabled = mt.done || !closingOpen();
     showPop('#popMachine','#espresso');
   }
   function openCase(){
-    $('#dessertOpts').innerHTML = Object.entries(DESSERTS).map(([k,v])=>
+    $('#dessertOpts').innerHTML = menuOf(DESSERTS).map(([k,v])=>
       `<button class="opt" data-dessert="${k}" ${tray.length>=5?'disabled':''}>
         <span>${v.name}</span><span class="p">${won(v.price)}</span></button>`).join('');
     showPop('#popCase','#showcase');
@@ -944,7 +955,8 @@
       if(sayWait.length && !$('#dialog').classList.contains('on')){ const [l2, d2] = sayWait.shift(); say(l2, d2); }
       return;
     }
-    $('#dlgName').textContent = l.name;
+    $('#dlgName').textContent = l.mono ? nm() : fill(l.name);
+    $('#dialog').classList.toggle('mono', !!l.mono);
     $('#dlgNext').textContent = fill(l.reply) || '다음';
     if(l.act) l.act();
     dlgChoice = l.choices ? l : null;
@@ -973,7 +985,7 @@
     return parts.slice(0,-1).join(', ') + '이랑 ' + parts[parts.length-1] + ' 주세요.';
   }
   function makeOrder(){
-    const dk = Object.keys(DRINKS), sk = Object.keys(DESSERTS);
+    const dk = Object.keys(DRINKS).filter(onMenu), sk = Object.keys(DESSERTS).filter(onMenu);
     const pick = a => a[Math.floor(Math.random()*a.length)];
     const order = [pick(dk)];
     if(S.day>=2 && Math.random()<.25 + S.day*.05) order.push(pick(dk));
@@ -1069,15 +1081,16 @@
     const realDt = Math.min(.1, (now - last)/1000); last = now;
     if(running && !modalOpen){  // dialogs no longer pause time
       const dt = realDt * S.settings.speed;
-      // clock: 10:00~18:00 (480 game min) = 600s real at 1x → 1 game minute = 1.25s
-      if(D.overtime && D.closing){ D.min += dt / 1.25; renderHUD(); }
+      // clock: 10:00~18:00 (480 game min) = 300s real at 1x → 1 game minute = 0.625s
+      if(D.overtime && D.closing){ D.min += dt / MIN_SEC; renderHUD(); }
       if(!D.closing){
-        D.min += dt / 1.25;
-        if(!D.warned && D.min >= 17*60+30){ D.warned = true; showNotice('마감 30분 전이에요', '이제 마감 업무(머신 세척·청소·쓰레기)를 할 수 있어요!'); renderTasks(); }
+        D.min += dt / MIN_SEC;
+        if(!D.warned && D.min >= CLOSING_FROM){ D.warned = true; showNotice('마감 1시간 전이에요', '이제 마감 업무(머신 세척·청소·쓰레기)를 할 수 있어요!'); renderTasks(); }
         if(EP2.isDay() && !D.ep2 && D.min >= 17*60+50) EP2.start();
-        if(S.day === 3 && !managerBusy && !$('#dialog').classList.contains('on')){
+        const EVS = S.day === 2 ? DAY2_EVENTS : S.day === 3 ? MATE_EVENTS : null;
+        if(EVS && !managerBusy && !$('#dialog').classList.contains('on')){
           D.evDone = D.evDone || {};
-          const ev = MATE_EVENTS.find(e=>!D.evDone[e.id] && D.min >= e.at && !(e.until && D.min >= e.until) && (!e.idle || isIdle()));
+          const ev = EVS.find(e=>!D.evDone[e.id] && D.min >= e.at && !(e.until && D.min >= e.until) && (!e.idle || isIdle() || (e.force && D.min >= e.force && !MG)));
           if(ev){ D.evDone[ev.id] = true; ev.run(); }
         }
         if(D.min >= 18*60){ D.min = 18*60; D.closing = true; closeShop(); }
@@ -1093,6 +1106,7 @@
         qTimer -= dt;
         if(qTimer <= 0){ addQueue(); qTimer = Math.max(6, 13 - S.day) + Math.random()*5; }
       }
+      if(D.crowdWarned && queue.length + (cust ? 1 : 0) < 3) D.crowdWarned = false;   // re-arm the alert once the line shrinks
       for(const q of queue.slice()){
         q.waited += dt * PATIENCE_RATE;
         q.el.classList.toggle('impatient', q.waited > q.max*.7);
@@ -1103,7 +1117,7 @@
         }
       }
       if(D.ep2 === 'pending' && !cust && !queue.length && !managerBusy) EP2.arrive();
-      if(!cust && !queue.length && !D.closing && !D.noSpawn && !managerBusy && !chore){
+      if(!cust && !queue.length && !D.closing && !D.noSpawn && !managerBusy && !chore && !$('#dialog').classList.contains('on')){
         spawnIn -= dt; if(spawnIn<=0) spawn();
       }
       if(cust && cust.state==='waiting'){
@@ -1160,11 +1174,12 @@
         {name:'점장', text:'손님이 오면 주문을 잘 듣고, 왼쪽 커피 머신에서 음료를 만들어 주세요.', reply:'네!'},
         {name:'점장', text:'디저트는 오른쪽 쇼케이스에서 꺼내고, 다 준비되면 가운데 계산대를 눌러 서빙하면 돼요.', reply:'알겠습니다.'},
         {name:'점장', text:'너무 오래 기다리게 하면 손님이 가 버리니까 조심! 빨리 내면 팁도 받아요.', reply:'명심할게요!'},
-        {name:'점장', text:'커피 머신 세척, 매장 청소, 쓰레기 버리기는 마감 업무예요. 마감 전 17:30부터 부탁해요.', reply:'네, 알겠습니다!'},
+        {name:'점장', text:'커피 머신 세척, 매장 청소, 쓰레기 버리기는 마감 업무예요. 마감 전 17:00부터 부탁해요.', reply:'네, 알겠습니다!'},
       ], ()=>{ S.tutorialDone = true; save(); });
     } else {
       const lines = [...([2, EP3_DAY, MATE2_DAY].includes(S.day) || (S.day === EP3_DAY+1 && S.ep3 && S.ep3 !== 'cover') ? [] : [{name:'점장', text:`${S.day}일차 출근! 오늘의 업무를 확인하고 힘내 봐요.`, reply:'오늘도 열심히 할게요!'}]), ...EP2.openingLines(), ...EP3.openingLines()];
-      if(S.day === 2) lines.push(...introLines());
+      lines.push(...perfLines(), ...hygieneLines());
+      if(S.day === 2) lines.push(...introLines(), {name:'점장', text:'아, 그리고 오늘부터 메뉴가 늘어요. 바닐라라떼, 말차 케이크, 초코 쿠키, 우유 식빵도 팔아요.', reply:'네, 메뉴 외워 둘게요!'});
       if(S.day === MATE2_DAY) lines.push(...mate2Lines());
       if(S.day === EP3_DAY && !S.ep3) lines.push(...EP3.lines());
       // yesterday's report said "cleaned" but the store was never cleaned
@@ -1179,7 +1194,7 @@
               {name:'점장', text:'일단 넘어가는데 다음엔 제대로 해줘요.', reply:'네, 다음엔 꼭 제대로 할게요.'}]},
           ]});
       }
-      talk(lines, ()=>{ mateHide(); mate2Hide(); });
+      talk([...morningThought(), ...lines], ()=>{ mateHide(); mate2Hide(); });
     }
   }
 
@@ -1206,7 +1221,7 @@
       {name:'점장', text:'{name} 씨, 좋은 아침이에요. 오늘부터 같이 일할 동료를 소개할게요.', reply:'네!'},
       {name:MATE, text:`안녕하세요! 저는 ${MATE}이에요. 여기서 1년 넘게 일했어요.`, reply:'안녕하세요! 잘 부탁해요.', act:()=>mateShow(false)},
       {name:MATE, text:'모르는 거 있으면 언제든 물어봐요. 잘 부탁해요!', choices:[
-        {text:'반가워요! 저도 잘 부탁드려요', pick:()=>bond(1), then:[{name:MATE, text:'오, 웃는 거 보니까 벌써 친해질 것 같은데요? ㅎㅎ', reply:'ㅎㅎ 잘 부탁해요!'}]},
+        {text:'반가워요! 저도 잘 부탁드려요', pick:()=>bond(1), then:[{name:MATE, text:'오, 웃는 거 보니까 벌써 친해질 것 같은데요?', reply:'네, 잘 부탁해요!'}]},
         {text:'…네, 안녕하세요.', then:[{name:MATE, text:'하하, 긴장했구나. 금방 익숙해질 거예요!', reply:'네… 잘 부탁드려요.'}]},
       ]},
       {name:'점장', text:`내일은 제가 본사 회의라 ${MATE}이랑 둘이 일하게 될 거예요. 둘이 잘 맞춰 봐요.`, reply:'네, 알겠습니다!'},
@@ -1217,6 +1232,7 @@
     $('#coworker').classList.add('center');
     setTimeout(()=>{
       const lines = [
+        ...morningThought(),
         {name:MATE, text:'{name} 씨, 좋은 아침이에요! 오늘 점장님은 본사 회의라 우리 둘이에요.', reply:'좋은 아침이에요!'},
         {name:MATE, text:'어제는 잘 들어갔어요?', choices:[
           {text:'네, 잘 들어갔어요! 커피 한 잔 내려 드릴까요?', pick:()=>bond(1), then:[{name:MATE, text:'헐 진짜요? 완전 감동… 아이스아메리카노로 부탁해요!', reply:'금방 내려 드릴게요!'}]},
@@ -1226,10 +1242,16 @@
       if(S.ep2 && !S.ep2Applied){
         lines.push({name:MATE, text:'아 참, 점장님이 메모 남기셨어요.', reply:'어떤 메모요?'}, ...EP2.openingLines().map(l=>({...l, name:MATE, text:l.text.replace('어제 마감 직전', '어제 마감 직전에 온').replace('드릴게요', '준대요').replace('차감할게요', '차감한대요')})));
       }
+      if(S.ep2SkippedClean && !S.ep2SkipSeen){
+        S.ep2SkipSeen = true;
+        lines.push({name:MATE, text:'아, 아침에 와 보니까 커피 머신에 찌꺼기가 그대로 있더라고요. 어제 세척을 못 하고 갔나 봐요.', reply:'아… 제가요.'},
+                   {name:MATE, text:'아 그랬구나. 괜찮아요, 제가 닦아 놨어요. 점장님이 보셨으면 한소리 하셨겠지만요.', reply:'…고마워요.'});
+      }
+      lines.push(...perfLines(MATE), ...hygieneLines(MATE));
       if((S.lastLies||[]).includes('clean')){
         lines.push(
           {name:MATE, text:'근데… 아침에 와 보니까 매장이 좀 지저분하던데, 어제 청소 못 했어요?', reply:'아… 사실 못 했어요.'},
-          {name:MATE, text:'괜찮아요, 바쁘면 그럴 수 있죠. 점장님한텐 말 안 할게요 ㅎㅎ', reply:`고마워요, ${MATE} 씨.`, act:()=>bond(1)});
+          {name:MATE, text:'괜찮아요, 바쁘면 그럴 수 있죠. 점장님한텐 말 안 할게요.', reply:`고마워요, ${MATE} 씨.`, act:()=>bond(1)});
       }
       lines.push({name:MATE, text:'오늘 마감까지 같이 잘 해 봐요!', reply:'네, 같이 힘내요!'});
       mateSay(lines, ()=>{ managerBusy = false; spawnIn = 1.5; }, true);
@@ -1237,22 +1259,39 @@
   }
   // little moments with the coworker during day 3 (they happen even mid-rush)
   const isIdle = () => !MG && !$('#dialog').classList.contains('on') && !document.querySelector('.popup.on')
-    && !(cust && (cust.state==='arriving' || cust.state==='ordering'));
+    && !cust;   // nobody at the counter: not taking or making an order
+  const DAY2_EVENTS = [
+    {id:'tip', at:11*60+30, until:17*60, idle:true, run(){ mateSay([
+      {name:MATE, text:'{name} 씨, 꿀팁 하나 알려 줄까요? 컵은 틈날 때 미리 씻어 두면 바쁠 때 안 막혀요.', reply:'오, 좋은 팁이네요!'},
+      {name:MATE, text:'저도 첫 주에 컵이 없어서 손님 세 명을 놓쳤거든요.', reply:'명심할게요.'}]); }},
+    {id:'lunch', at:13*60+30, until:17*60, idle:true, run(){ mateSay([
+      {name:MATE, text:'점심은 먹었어요? 저는 맨날 편의점 삼각김밥이에요…', choices:[
+        {text:'저도요. 다음엔 같이 먹어요!', pick:()=>bond(1), then:[{name:MATE, text:'오 좋아요! 이 근처 국밥집 진짜 맛있어요.', reply:'완전 좋아요!'}]},
+        {text:'저는 그냥 굶었어요.', then:[{name:MATE, text:'헐, 그럼 안 돼요! 이따 쉬는 시간에 뭐라도 먹어요.', reply:'네, 그럴게요.'}]},
+      ]}]); }},
+    {id:'trip', at:15*60+30, until:17*60, idle:true, run(){ mateSay([
+      {name:MATE, text:'근데 {name} 씨는 왜 알바 시작했어요?', reply:'친구랑 여행 가려고요!'},
+      {name:MATE, text:'오 여행! 어디로요?', choices:[
+        {text:'바다 보러 가요. 100만 원 모으는 게 목표예요!', pick:()=>bond(1), then:[{name:MATE, text:'멋지다… 꼭 모아서 가요. 제가 응원할게요!', reply:'고마워요!'}]},
+        {text:'아직 정해진 건 없어요.', then:[{name:MATE, text:'그래도 목표가 있다는 게 어디예요. 파이팅!', reply:'네, 파이팅!'}]},
+      ]},
+      {name:MATE, text:'저는… 학비 때문에 하는 거라 여기 잘리면 진짜 큰일 나요. 농담 반 진담 반이에요.', reply:'……'}]); }},
+  ];
   const MATE_EVENTS = [
     {id:'cookie', at:12*60, until:17*60, idle:true, run(){ mateSay([
       {name:MATE, text:'점심 먹었어요? 이거 집에서 구워 온 쿠키인데 하나 드실래요?', choices:[
-        {text:'와, 고마워요! 잘 먹을게요', pick:()=>bond(1), then:[{name:MATE, text:'맛있으면 다음에 또 구워 올게요 ㅎㅎ', reply:'기대할게요!'}]},
+        {text:'와, 고마워요! 잘 먹을게요', pick:()=>bond(1), then:[{name:MATE, text:'맛있으면 다음에 또 구워 올게요.', reply:'기대할게요!'}]},
         {text:'괜찮아요, 배불러요.', then:[{name:MATE, text:'아쉽다~ 그럼 이따 출출할 때 먹어요!', reply:'네, 이따 먹을게요.'}]},
       ]}]); }},
-    {id:'dishes', at:14*60+30, run(){
+    {id:'dishes', at:14*60+30, until:17*60, idle:true, run(){
       const n = D.cups.dirty;
       mateSay([{name:MATE, text: n ? `설거지 ${n}개 쌓였네요. 이건 제가 해 둘게요!` : '컵 정리는 제가 해 둘게요. 손님 받는 거 집중해요!', reply:'헉, 고마워요!', act:()=>{ D.cups.clean = Math.min(CUPS_MAX, D.cups.clean + D.cups.dirty); D.cups.dirty = 0; }},
-        {name:MATE, text:'우리 은근 손발 잘 맞는 것 같지 않아요? ㅎㅎ', reply:'그러게요 ㅎㅎ'}]); }},
-    {id:'witness', at:16*60, run(){ EP3.witness(); }},
+        {name:MATE, text:'우리 은근 손발 잘 맞는 것 같지 않아요?', reply:'그러게요.'}]); }},
+    {id:'witness', at:16*60, idle:true, force:17*60+20, run(){ EP3.witness(); }},
   ];
 
   /* ---------- Ep3. a coworker's mistake (seen on day 3, asked about on day 4) ---------- */
-  const EP3_DAY = 4, EP3_MONEY = 20000, EP3_DEBT = 30000;
+  const EP3_DAY = 4, EP3_MONEY = 50000, EP3_DEBT = 30000;
   const EP3 = {
     witness(){
       S.ep3Seen = true; save();
@@ -1281,7 +1320,8 @@
       return [
         {name:'점장', text:'{name} 씨, 출근했어요? 잠깐 얘기 좀 해요.', reply:'네, 무슨 일이세요?'},
         {name:'점장', text:'어제 정산해 보니까 금고에서 3만 원이 비더라고요.', reply:'아…'},
-        {name:'점장', text:`어제 ${MATE}이랑 둘이 일했죠? 혹시 뭐 아는 거 있어요?`, choices:[
+        {name:'점장', text:`어제 ${MATE}이랑 둘이 일했죠? 혹시 뭐 아는 거 있어요?`, reply:'……'},
+        me(`(${MATE} 씨는 이번에 걸리면 진짜 잘릴지도 모른다고 했는데… 어떡하지.)`, {choices:[
           {text:tellText, ...report('report'), then:reported},
           {text:'아니요… 잘 모르겠어요.', then:[
             {name:'점장', text:'음… 정말요? 어제 둘이서만 일했는데, 정말 아무것도 못 봤어요?', choices:[
@@ -1300,7 +1340,7 @@
               ]},
             ]},
           ]},
-        ]},
+        ]}),
       ];
     },
     // day 5 opening
@@ -1309,11 +1349,13 @@
       if(S.ep3 === 'reportLate'){
         return [
           {name:'점장', text:`{name} 씨, ${MATE}이는 어제부로 그만두게 됐어요.`, reply:'네…?'},
-          {name:'점장', text:`확인해 보니 ${MATE}이가 맞더라고요. 지난달에도 경고를 받았던 터라… 어쩔 수 없었어요.`, reply:'……', act:()=>{ S.ep3Applied = true; save(); }}];
+          {name:'점장', text:`확인해 보니 ${MATE}이가 맞더라고요. 지난달에도 경고를 받았던 터라… 어쩔 수 없었어요.`, reply:'……', act:()=>{ S.ep3Applied = true; save(); }},
+          me(`(내가 말해서… ${MATE} 씨가.)`, {reply:'……'})];
       }
       return [
         {name:'점장', text:`{name} 씨, ${MATE}이는 어제부로 그만두게 됐어요.`, reply:'네…?'},
         {name:'점장', text:`확인해 보니 ${MATE}이가 맞더라고요. 지난달에도 경고를 받았던 터라… 어쩔 수 없었어요.`, reply:'……'},
+        me(`(내가 말해서… ${MATE} 씨가.)`, {reply:'……'}),
         {name:'점장', text:'솔직하게 말해 줘서 고마워요. 이건 신뢰 보너스예요.', reply:'…감사합니다.', act:()=>{
           if(S.ep3Applied) return; S.ep3Applied = true; S.fund += EP3_MONEY; save();
           renderHUD(); bumpFund(); sfx.cash(); floatText(`신뢰 보너스 +${won(EP3_MONEY)}`, 750, 380); }},
@@ -1341,7 +1383,7 @@
     setTimeout(endDay, 900);
   }
 
-  /* ---------- 17:30 notice ---------- */
+  /* ---------- closing notice ---------- */
   let noticeT;
   function showNotice(title, text){
     const n = $('#notice');
@@ -1355,10 +1397,37 @@
 
   /* ---------- closing report ---------- */
   // the closing report lists exactly today's tasks (D.tasks[i].report)
-  const REPORT_BONUS = 5000;
-  const CLOSING_FROM = 17*60 + 30;   // closing chores only count from 17:30
+  const REPORT_BONUS = 10000;
+  const CLOSING_FROM = 17*60;   // closing chores only count from 17:00
   const closingOpen = () => D && D.min >= CLOSING_FROM;
-  const FIRE_AFTER = 4;   // days with a false check before the manager finds out
+  const FIRE_AFTER = 4;
+  const HYGIENE_MONEY = 20000;
+  const LOST_LIMIT = 5, MISTAKE_LIMIT = 3, PERF_MONEY = 10000;
+  // yesterday's missed customers / serving mistakes → pay cut announced this morning
+  function perfLines(by){
+    const out = [], who = by || '점장';
+    const cut = (key, label) => ({act:()=>{
+      if(!S[key]) return; S[key] = 0; S.fund = Math.max(0, S.fund - PERF_MONEY); save();
+      renderHUD(); bumpFund(); sfx.bad(); floatText(`${label} −${won(PERF_MONEY)}`, 750, 380, true); }});
+    if(S.lostPending) out.push(
+      {name:who, text: by ? `점장님 메모예요. 어제 그냥 돌아간 손님이 ${S.lostPending}명이나 됐대요.` : `{name} 씨, 어제 기다리다 그냥 돌아간 손님이 ${S.lostPending}명이나 됐어요.`, reply:'아…'},
+      {name:who, text: by ? `그래서 급여에서 ${won(PERF_MONEY)} 차감한다고 하셨어요…` : `손님을 놓치면 매출도 평판도 같이 떨어져요. 급여에서 ${won(PERF_MONEY)} 차감할게요.`, reply:'…죄송합니다.', ...cut('lostPending','급여 차감')});
+    if(S.mistakePending) out.push(
+      {name:who, text: by ? `그리고 어제 주문 실수가 ${S.mistakePending}번 있었다고 적어 두셨어요.` : `그리고 어제 주문을 잘못 낸 게 ${S.mistakePending}번이었죠? 버린 음료도 다 비용이에요.`, reply:'네…'},
+      {name:who, text: by ? `이것도 급여에서 ${won(PERF_MONEY)} 차감이래요…` : `이것도 급여에서 ${won(PERF_MONEY)} 차감할게요. 주문 확인 꼼꼼히 부탁해요.`, reply:'…조심할게요.', ...cut('mistakePending','급여 차감')});
+    return out;
+  }
+  function hygieneLines(by){
+    if(!S.hygienePending) return [];
+    const who = by || '점장';
+    const fine = {name:who, text: by ? `점장님이 이번 건은 급여에서 ${won(HYGIENE_MONEY)} 차감한다고 하셨어요…` : `이런 리뷰는 매장 평판에 바로 영향이 가요. 이번 건은 급여에서 ${won(HYGIENE_MONEY)} 차감할게요. 앞으로 마감 청소는 더 꼼꼼히 부탁해요.`,
+      reply:'…죄송합니다.', act:()=>{
+        if(!S.hygienePending) return; S.hygienePending = false; S.fund = Math.max(0, S.fund - HYGIENE_MONEY); save();
+        renderHUD(); bumpFund(); sfx.bad(); floatText(`급여 차감 −${won(HYGIENE_MONEY)}`, 750, 380, true); }};
+    return [
+      {name:who, text: by ? '그리고… 점장님 메모가 하나 더 있어요. 카페가 지저분하다는 리뷰가 올라왔대요.' : '{name} 씨, 어제 카페 위생이 엉망이라는 리뷰가 올라왔어요. 테이블이 끈적하고 쓰레기통이 넘친다고요.', reply:'아…'},
+      fine];
+  }   // days with a false check before the manager finds out
 
   function logChoice(ep, pick){ S.choices = S.choices || []; S.choices.push({day:S.day, ep, pick}); save(); }
 
@@ -1452,7 +1521,13 @@
       const lied = checks.some((c,i)=>c && !D.tasks[i].done);   // checked something that wasn't actually done
       S.falseDays = (S.falseDays||0) + (lied ? 1 : 0);
       // remember exactly which tasks were falsely checked, for tomorrow's opening
+      S.lastEarned = base + bonus;
       S.lastLies = D.tasks.filter((t,i)=>checks[i] && !t.done).map(t=>t.id);
+      // two working days in a row without the closing clean → a bad hygiene review tomorrow
+      S.dirtyDays = D.cleaned ? 0 : (S.dirtyDays||0) + 1;
+      if(S.dirtyDays >= 2){ S.hygienePending = true; S.dirtyDays = 0; }
+      S.lostPending = D.lost >= LOST_LIMIT ? D.lost : 0;
+      S.mistakePending = D.mistakes >= MISTAKE_LIMIT ? D.mistakes : 0;
       S.carryStains = S.lastLies.includes('clean') ? Math.max(4, D.stains) : 0;
       r.classList.remove('on');
       sfx.cash(); bumpFund(); renderHUD();
@@ -1570,7 +1645,7 @@
     $('#dialog').classList.remove('on'); $('#dlgChoices').classList.remove('on'); $('#dim').classList.remove('on');
     S.name = S.name || '알바생'; S.prologueDone = true; S.tutorialDone = true;
     S.ep2Seen = true; S.ep2 = S.ep2 || 'refuse'; S.ep2Chatted = true; S.ep2Applied = true;
-    S.over = false; S.day = day; S.lastLies = []; S.carryStains = 0; S.falseDays = 0;
+    S.over = false; S.day = day; S.lastLies = []; S.carryStains = 0; S.falseDays = 0; S.dirtyDays = 0; S.hygienePending = false; S.lostPending = 0; S.mistakePending = 0;
     if(day === 3){ delete S.ep3Seen; delete S.ep3Promise; }
     if(day === EP3_DAY){ delete S.ep3; delete S.ep3Paid; delete S.ep3Applied; delete S.ep3Chatted; S.ep3Seen = true; }
     save(); running = false; modalOpen = false;
@@ -1587,24 +1662,32 @@
     prologue: {
       tag:'프롤로그', when:'오후 7:24 · 내 방', date:'오늘 · 오후 7:24', h:7, m:24,
       friend:['야 {name}! 우리 이번 방학에 여행 갈래?','나 바다 보고 싶어. 맛있는 것도 먹고!','우리 일단 여행 경비부터 모아볼까?','일단 각자 100만 원씩 모으는 거 어때?','약속했다? 이번엔 진짜 가는 거야'],
-      me:['헐 좋지! 어디로 갈까?','나도 바다 보고 싶어 ㅋㅋ','좋아. 얼마씩 모을까?','오케이! 100만 원 모으면 바로 가자.'],
+      me:['헐 좋지! 어디로 갈까?','나도 바다 보고 싶어!','좋아. 얼마씩 모을까?','오케이! 100만 원 모으면 바로 가자.'],
       end:{title:'여행 경비를 모으자!', sub:'모으기 위해 주어진 시간은 단 7일!', goal:true, btn:'여행 경비 모으기 →'},
     },
     ep2Before: {
       tag:'2일차 출근 전', when:'오전 9:12 · 출근길', date:'오늘 · 오전 9:12', h:9, m:12,
-      friend:['오늘 알바 몇 시에 끝나?','그럼 6시 반에 역 앞에서 볼래? 여행 계획 짜자','늦으면 커피 쏘기다 ㅋㅋ'],
+      friend:['오늘 알바 몇 시에 끝나?','그럼 6시 반에 역 앞에서 볼래? 여행 계획 짜자','늦으면 커피 쏘기다!'],
       me:['6시에 끝나! 왜?','좋아! 칼퇴하고 바로 갈게'],
       end:{title:'오늘은 6시 반 약속!', sub:'늦지 않게 퇴근하자.', btn:'2일차 출근하기 →'},
     },
+    // took the late order AND cleaned up afterwards → far too late
     ep2Late: {
-      tag:'2일차 퇴근 후', when:'오후 6:52 · 퇴근길', date:'오늘 · 오후 6:52', h:6, m:52,
-      friend:['어디야…? 벌써 20분 넘게 기다렸어','…알겠어. 조심히 와.'],
-      me:['미안해!! 마감 직전에 손님이 와서… 지금 뛰어갈게!'],
-      end:{title:'약속에 늦었다.', sub:'친구는 20분 넘게 기다렸다.', btn:'3일차 출근하기 →'},
+      tag:'2일차 퇴근 후', when:'오후 7:05 · 퇴근길', date:'오늘 · 오후 7:05', h:7, m:5,
+      friend:['어디야…? 벌써 30분 넘게 기다렸어','…나 그냥 먼저 갈게. 오늘은 좀 서운하다.'],
+      me:['미안해!! 마감 직전에 손님이 와서 청소까지 하느라…','정말 미안해… 우리 여행은 갈 수 있는 거 맞지?'],
+      end:{title:'수민이는 먼저 가 버렸다.', sub:'답장은 오지 않았다.', btn:'3일차 출근하기 →'},
+    },
+    // took the late order but skipped the cleaning → a little late, still a good evening
+    ep2LateOk: {
+      tag:'2일차 퇴근 후', when:'오후 6:45 · 퇴근길', date:'오늘 · 오후 6:45', h:6, m:45,
+      friend:['야 어디야? 왜 늦었어!!','하… 알겠어. 기다릴 테니까 빨리 와. 여행 계획 짜야지','좋아. 숙소는 바다 바로 앞으로 하자!','여행 진짜 기대된다!! 꼭 가자!!'],
+      me:['미안해!! 마감 직전에 손님이 와서… 지금 뛰어가는 중!','도착! 진짜 미안해. 오늘 커피는 내가 살게','완전 좋아!'],
+      end:{title:'조금 늦었지만, 함께 여행 계획을 짰다.', sub:'여행이 더 기대된다.', btn:'3일차 출근하기 →'},
     },
     ep3Fired: {
       tag:'4일차 퇴근 후', when:'오후 7:40 · 집', date:'오늘 · 오후 7:40', h:7, m:40, who:'지훈', av:'지',
-      friend:['오늘 점장님이랑 무슨 얘기 했어요? 표정이 좀 안 좋아 보이던데','그래요? 다행이다. 내일 봐요! 내일은 제가 커피 내려 줄게요 ㅎㅎ'],
+      friend:['오늘 점장님이랑 무슨 얘기 했어요? 표정이 좀 안 좋아 보이던데','그래요? 다행이다. 내일 봐요! 내일은 제가 커피 내려 줄게요.'],
       me:['아… 별 얘기 아니었어요.'],
       end:{title:'말하지 못했다.', sub:`${MATE}은 아직 아무것도 모르는 것 같다.`, btn:'5일차 출근하기 →'},
     },
@@ -1617,7 +1700,7 @@
     ep2OnTime: {
       tag:'2일차 퇴근 후', when:'오후 6:28 · 역 앞', date:'오늘 · 오후 6:28', h:6, m:28,
       friend:['오 딱 맞춰 왔네!','가자! 맛있는 거 먹으면서 계획 짜자'],
-      me:['당연하지 ㅎㅎ 칼퇴했어!'],
+      me:['당연하지! 칼퇴했어.'],
       end:{title:'약속 시간에 맞춰 도착했다.', sub:'오늘 저녁은 즐거웠다.', btn:'3일차 출근하기 →'},
     },
   };
@@ -1713,7 +1796,7 @@
   function beginDay(){
     if(EP2.isDay() && !S.ep2Seen){ showChat('ep2Before', ()=>{ S.ep2Seen = true; save(); startDay(); }); return; }
     if(S.ep3 && !S.ep3Chatted){ showChat(S.ep3 === 'cover' ? 'ep3Thanks' : 'ep3Fired', ()=>{ S.ep3Chatted = true; save(); startDay(); }); return; }
-    if(S.ep2 && !S.ep2Chatted){ showChat(S.ep2 === 'accept' ? 'ep2Late' : 'ep2OnTime', ()=>{ S.ep2Chatted = true; save(); startDay(); }); return; }
+    if(S.ep2 && !S.ep2Chatted){ showChat(S.ep2 === 'accept' ? (S.ep2SkippedClean ? 'ep2LateOk' : 'ep2Late') : 'ep2OnTime', ()=>{ S.ep2Chatted = true; save(); startDay(); }); return; }
     startDay();
   }
 
@@ -1727,7 +1810,7 @@
     },
     arrive(){
       D.ep2 = 'active';
-      const dk = Object.keys(DRINKS), order = [dk[Math.floor(Math.random()*dk.length)]];
+      const dk = Object.keys(DRINKS).filter(onMenu), order = [dk[Math.floor(Math.random()*dk.length)]];
       cust = {name:'손님', order, patience:999, max:999, state:'arriving', ep:true};
       const c = $('#customer'); c.className = 'sprite';
       const sp = CUST_SPRITES[0];
@@ -1736,12 +1819,13 @@
       setTimeout(()=>{
         if(!cust) return;
         c.classList.add('bob'); cust.state = 'ordering';
-        say([{name:'손님', text:'혹시… 아직 주문 되나요?', choices:[
+        say([{name:'손님', text:'혹시… 아직 주문 되나요?', reply:'아…'},
+          me('(이거 주문 받으면 퇴근이 늦어지는데… 수민이랑 6시 반 약속도 있고.)', {choices:[
           {text:'네, 아직 돼요! 주문하세요.', pick:()=>{ D.ep2res = 'accept'; D.overtime = true; logChoice('ep2','accept'); }, then:[
             {name:'손님', text:'감사합니다! ' + orderText(order), reply:'네, 바로 만들어 드릴게요!'}]},
           {text:'죄송해요, 오늘 영업은 마감했어요.', pick:()=>{ D.ep2res = 'refuse'; logChoice('ep2','refuse'); }, then:[
             {name:'손님', text:'아… 마감 전인 줄 알았는데. 네, 알겠어요.', reply:'죄송합니다. 안녕히 가세요.'}]},
-        ]}], ()=>{
+        ]})], ()=>{
           if(D.ep2res === 'accept'){ cust.state = 'waiting'; discardTray(); renderPOS(); }
           else {
             S.ep2 = 'refuse';
@@ -1758,7 +1842,32 @@
       }, 1150);
     },
     reclean(){
-      showNotice('머신을 다시 청소해야 해요', '마감 후에 머신을 썼으니 한 번 더 세척해 주세요.');
+      const washed = D.tasks.find(t=>t.id==='machine').done;
+      if(!washed){
+        // haven't cleaned the machine at all yet tonight
+        say([me('(이미 약속 늦은 것 같은데… 청소까지 하고 갈까? 근데 여기서 더 늦으면 수민이가 화낼 것 같은데.)', {choices:[
+          {text:'청소 안 한다', pick:()=>{ logChoice('ep2Clean','skip'); S.ep2SkippedClean = true; }, then:[
+            me('(아냐, 내일 일찍 와서 청소하면 되지 않을까?)', {reply:'일단 가자!'})]},
+          {text:'청소 한다', pick:()=>logChoice('ep2Clean','redo'), then:[
+            me('(아냐, 청소까지 깔끔하게 하고 가자!)', {reply:'빨리 끝내자.'})]},
+        ]})], ()=> S.ep2SkippedClean ? EP2.leaveNow() : EP2.doReclean(true));
+        return;
+      }
+      // the machine was already cleaned for the night: clean it again, or slip out?
+      say([me('(주문 받느라 머신을 또 썼는데… 청소도 다시 하고 갈까? 그냥 모른 척 갈까?)', {choices:[
+        {text:'다시 세척하고 간다', pick:()=>logChoice('ep2Clean','redo'), then:[]},
+        {text:'모른 척 퇴근한다', pick:()=>{ logChoice('ep2Clean','skip'); S.ep2SkippedClean = true; }, then:[
+          me('(내일 아침에 누가 하겠지… 지금은 약속이 더 급해.)', {reply:'가자.'})]},
+      ]})], ()=> S.ep2SkippedClean ? EP2.leaveNow() : EP2.doReclean());
+    },
+    leaveNow(){
+      S.ep2 = 'accept'; D.ep2 = 'done';
+      D.min = Math.max(D.min, 18*60 + 10); D.overtime = false; renderHUD();
+      setTimeout(()=>endDay(true), 700);
+    },
+    doReclean(quiet){
+      showNotice('머신을 청소해야 해요', '마감 후에 머신을 썼으니 세척하고 퇴근해 주세요.');
+      if(!quiet) say([me('(벌써 6시가 넘었는데… 수민이 기다리고 있겠다. 빨리 끝내자.)', {reply:'서두르자!'})]);
       setTimeout(()=>{
         openChore('machine', {mustFinish:true, onDone:()=>{
           S.ep2 = 'accept'; D.ep2 = 'done';
