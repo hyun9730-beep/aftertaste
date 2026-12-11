@@ -930,11 +930,12 @@
   }
 
   /* ---------- dialog ---------- */
-  let dlgQueue = [], dlgDone = null, typing = null, typeFull = '';
+  let dlgQueue = [], dlgDone = null, typing = null, typeFull = '', dlgOpts = {};
   let sayWait = [];   // conversations waiting for the current one to finish
-  function say(lines, done){
-    if($('#dialog').classList.contains('on')){ sayWait.push([lines, done]); return; }
-    dlgQueue = lines.slice(); dlgDone = done || null;
+  function say(lines, done, opts){
+    if($('#dialog').classList.contains('on')){ sayWait.push([lines, done, opts]); return; }
+    dlgQueue = lines.slice(); dlgDone = done || null; dlgOpts = opts || {};
+    $('#dlgSkip').style.display = dlgOpts.skippable ? '' : 'none';
     paused = true; closePops();
     $('#dim').classList.add('on'); $('#dialog').classList.add('on');
     nextLine();
@@ -953,16 +954,24 @@
     dlgQueue = (c.then || []).concat(dlgQueue);
     nextLine();
   }
+  $('#dlgSkip').addEventListener('click', e=>{ e.stopPropagation();
+    if(typing){ clearInterval(typing); typing = null; }
+    // some scenes skip ahead to a fixed outcome instead of ending
+    dlgQueue = dlgOpts.onSkip ? dlgOpts.onSkip() : [];
+    dlgOpts = {}; $('#dlgSkip').style.display = 'none';
+    dlgChoice = null; $('#dlgChoices').classList.remove('on'); $('#dlgChoices').innerHTML = ''; $('#dlgNext').style.display = '';
+    sfx.click(); nextLine();
+  });
   $('#dlgChoices').addEventListener('click', e=>{ e.stopPropagation(); const b = e.target.closest('[data-c]'); if(b && dlgChoice) pickChoice(+b.dataset.c); });
   function nextLine(){
     if(typing){ clearInterval(typing); typing=null; $('#dlgText').textContent = typeFull; if(dlgChoice) showChoices(); return; }
     if(dlgChoice) return;            // waiting for an answer — clicking the box doesn't skip it
     const l = dlgQueue.shift();
     if(!l){
-      $('#dim').classList.remove('on'); $('#dialog').classList.remove('on');
+      $('#dim').classList.remove('on'); $('#dialog').classList.remove('on'); $('#dlgSkip').style.display = 'none';
       paused = false;
       const d = dlgDone; dlgDone = null; d && d();
-      if(sayWait.length && !$('#dialog').classList.contains('on')){ const [l2, d2] = sayWait.shift(); say(l2, d2); }
+      if(sayWait.length && !$('#dialog').classList.contains('on')){ const [l2, d2, o2] = sayWait.shift(); say(l2, d2, o2); }
       return;
     }
     $('#dlgName').textContent = l.mono ? nm() : fill(l.name);
@@ -1006,7 +1015,10 @@
   function spawn(fromQueue){
     const asks = D.milkAsk === 'next';   // the customer who read yesterday's review
     if(asks) D.milkAsk = 'done';
-    const order = asks ? ['latte'] : makeOrder();
+    // day 5: right after the expired-milk order, the first customer wants a latte
+    const firstLatte = S.day === EP4_DAY && S.ep4 && !D.latteForced;
+    if(firstLatte) D.latteForced = true;
+    const order = (asks || firstLatte) ? ['latte'] : makeOrder();
     const max = Math.max(34, 56 - S.day*4) + order.filter(k=>!isDessert(k)).length*16 + order.filter(isDessert).length*5;
     // someone who already waited in line arrives with a bit less patience
     const startP = fromQueue ? max - Math.min(max*.4, fromQueue.waited*.3) : max;
@@ -1184,7 +1196,7 @@
     $('#hudTasks').classList.add('new');
     if((S.falseDays||0) < FIRE_AFTER && S.day === 3){ coworkerMorning(); return; }
     managerIn();
-    const talk = (lines, done) => setTimeout(()=>{ $('#manager').classList.add('talk'); say(lines, ()=>{ $('#manager').classList.remove('talk'); done && done(); managerOut(); }); }, 1150);
+    const talk = (lines, done, opts) => setTimeout(()=>{ $('#manager').classList.add('talk'); say(lines, ()=>{ $('#manager').classList.remove('talk'); done && done(); managerOut(); }, opts); }, 1150);
     if((S.falseDays||0) >= FIRE_AFTER){ caught(); return; }
     if(S.day === 1){
       talk([
@@ -1198,7 +1210,7 @@
         {name:'점장', text:'디저트는 오른쪽 쇼케이스에서 꺼내고, 다 준비되면 가운데 계산대를 눌러 서빙하면 돼요.', reply:'알겠습니다.'},
         {name:'점장', text:'너무 오래 기다리게 하면 손님이 가 버리니까 조심! 빨리 내면 팁도 받아요.', reply:'명심할게요!'},
         {name:'점장', text:'커피 머신 세척, 매장 청소, 쓰레기 버리기는 마감 업무예요. 마감 전 17:00부터 부탁해요.', reply:'네, 알겠습니다!'},
-      ], ()=>{ S.tutorialDone = true; save(); });
+      ], ()=>{ S.tutorialDone = true; save(); }, {skippable:true});
     } else {
       const lines = [...(([2, EP3_DAY, EP4_DAY, MATE2_DAY].includes(S.day) || (S.day === EP5_DAY+1 && S.ep5Pending && !S.ep5)) || (S.day === EP3_DAY+1 && S.ep3 && S.ep3 !== 'cover') ? [] : [{name:'점장', text:`${S.day}일차 출근! 오늘의 업무를 확인하고 힘내 봐요.`, reply:'오늘도 열심히 할게요!'}]), ...EP2.openingLines(), ...EP3.openingLines()];
       lines.push(...perfLines(), ...hygieneLines());
@@ -1209,7 +1221,8 @@
       if(S.day === EP4_DAY && !S.ep4) lines.push(...EP4.lines());
       if(S.day === EP5_DAY+1 && S.ep5Pending && !S.ep5){
         lines.unshift(...EP5.lines());
-        talk([...lines], ()=>{ mate2Hide(); if(S.ep5 === 'confess'){ EP5.fired(); } });
+        talk([...lines], ()=>{ mate2Hide(); if(S.ep5 === 'confess'){ EP5.fired(); } },
+          {skippable:true, onSkip:()=>{ const b = EP5._blame; b.pick(); mate2Show(); $('#manager').classList.add('talk'); return b.then.slice(); }});
         return;
       }
       // yesterday's report said "cleaned" but the store was never cleaned
@@ -1490,33 +1503,18 @@
       // the scolding goes on; every pause is another chance to speak up
       const STAGES = [
         {lines:[
-          {name:'점장', text:'{name} 씨, 연주 씨. 둘 다 잠깐 이리 와 봐요.', reply:'네, 무슨 일이세요?', act:mate2Show},
-          {name:'점장', text:`어제 매출 정산 봉투가 없어요. 금고에도, 카운터에도요. ${won(EP5_LOSS)}이 들어 있던 봉투예요.`, reply:'네? 봉투가요?'},
+          {name:'점장', text:`{name} 씨, 연주 씨. 어제 매출 정산 봉투가 없어요. ${won(EP5_LOSS)}이 들어 있던 봉투예요.`, reply:'네? 봉투가요?', act:mate2Show},
           me('(봉투… 어제 카운터에 올려 두고… 그대로 나왔어.)', {reply:'(손끝이 차가워진다)'}),
           {name:'점장', text:'어제 마지막에 카운터 정리한 게 연주 씨죠?', reply:'(연주 씨를 쳐다본다)'},
-          {name:MATE2, text:'네, 제가 했어요… 그런데 저 정말 봉투는 못 봤어요.'}],
+          {name:MATE2, text:'네… 그런데 저 정말 봉투는 못 봤어요.'}],
          alt:'(아무 말도 하지 않는다)'},
         {lines:[
-          {name:'점장', text:'못 봤다고요? 카운터 위에 있던 봉투를 어떻게 못 봐요? 첫날이라 긴장한 건 알지만, 돈 관리는 기본 중의 기본이에요.', reply:'(점장님 눈치를 본다)'},
-          {name:MATE2, text:'정리할 때는 정말 아무것도 없었어요…', reply:'(시선을 피한다)'},
-          me('(오늘까지만 일하면 진짜 마지막인데… 거의 다 왔는데.)', {reply:'(주먹을 꽉 쥔다)'}),
-          me('(…그래도 솔직하게 내 실수라고 말할까?)')],
+          {name:'점장', text:'카운터 위에 있던 봉투를 어떻게 못 봐요? 첫날이라도 돈 관리는 기본이에요.', reply:'(시선을 피한다)'},
+          {name:MATE2, text:'…죄송합니다.', reply:'(주먹을 꽉 쥔다)'},
+          me('(오늘까지만 일하면 진짜 마지막인데… 그래도 솔직하게 내 실수라고 말할까?)')],
          alt:'(고개를 숙인다)'},
-        {lines:[
-          {name:'점장', text:'카운터 쪽은 CCTV 사각지대라 확인도 안 돼요. 그럼 결국 마지막에 만진 사람 책임이죠.', reply:'(침을 삼킨다)'},
-          {name:MATE2, text:'그래도… 저는 정말 손도 안 댔어요.'},
-          ],
-         alt:'연주 씨도 첫날이라 정신없었을 거예요.', altThen:[
-          {name:'점장', text:'{name} 씨가 감쌀 일이 아니에요. 정신없었다고 돈이 없어져도 되는 건 아니잖아요.', reply:'…네.'}]},
-        {lines:[
-          {name:'점장', text:`연주 씨, 지금 변명할 때가 아니에요. ${won(EP5_LOSS)}이에요. 하루 매출보다 많은 돈이라고요.`, reply:'(연주 씨 얼굴이 하얗게 질린다)'},
-          {name:MATE2, text:'…죄송합니다.', reply:'(입술을 깨문다)'},
-          me('(지금 말하면 나는 잘리겠지. 수민이랑 여행도… 다 끝이야.)', {reply:'(숨이 막힌다)'}),
-          {name:MATE2, text:'{name} 씨… 어제 혹시 봉투 보셨어요?'}],
-         alt:'…아니요, 저도 못 봤어요.', altThen:[
-          me('(백만 원까지 이제 얼마 안 남았어. 오늘 하루만 버티면…)', {reply:'(눈을 질끈 감는다)'})]},
       ];
-      const blame = {text:'연주 씨가 넣기로 했어요.', pick:()=>{ S.ep5 = 'blame'; logChoice('ep5','blame'); save(); }, then:[
+      const blame = this._blame = {text:'연주 씨가 넣기로 했어요.', pick:()=>{ S.ep5 = 'blame'; logChoice('ep5','blame'); save(); }, then:[
         {name:MATE2, text:'네…? 아니에요, 저는 그런 말 들은 적도 없어요!', reply:'(눈을 피한다)'},
         {name:'점장', text:'연주 씨, 그만해요. 맡은 일을 해 놓고 기억도 못 하면 더 문제예요.', reply:'(아무 말도 하지 않는다)'},
         {name:'점장', text:'미안하지만 첫날부터 이런 일이 생기면 같이 일하기 어려워요. 오늘은 그만 들어가 봐요.', reply:'(바닥만 본다)'},
@@ -1846,8 +1844,6 @@
       <div class="rpaper">
         <div class="rmeta">TIME PM 10:48<br><span>STAFF: #0427_${staff}</span></div>
         <hr>
-        <h2>${fired ? '이렇게 근무가 끝났습니다.' : '오늘도 정상 영업을 마쳤습니다.'}<br>하지만 지난 날의 선택들은 어떻게 남았을까요?</h2>
-        <hr class="dash">
         <div class="rhead"><b>나의 근무 기록</b><span>[총 ${rows.length}건의 분기 기록]</span></div>
         <div class="rcols"><span>나의 선택</span><span>결과</span></div>
         <div class="rlist">${rows.length ? rows.map((r,i)=>`<div class="rrow"><span>${i+1}. ${r[0]}</span><span>${r[1]}</span></div>`).join('') : '<div class="rrow"><span>기록된 선택이 없어요.</span><span></span></div>'}</div>
@@ -1935,10 +1931,18 @@
     if(day === EP4_DAY+1){ D.min = 12*60 + 29; renderHUD(); }
     if(day === 3){ D.min = 15*60 + 59; D.evDone = {cookie:true, dishes:true}; renderHUD(); }
   }
-  $('#devDay3').addEventListener('click', e=>{ e.stopPropagation(); devScene(3); });
+  // drop the morning talk so a test can start right at the episode
+  function devSkipMorning(delay){
+    setTimeout(()=>{
+      if(typing){ clearInterval(typing); typing=null; } dlgQueue=[]; dlgDone=null; dlgChoice=null; sayWait=[];
+      $('#dialog').classList.remove('on'); $('#dlgChoices').classList.remove('on'); $('#dim').classList.remove('on'); $('#dlgSkip').style.display='none'; paused = false;
+      $('#manager').classList.remove('talk'); managerOut(); mateHide(); mate2Hide(); managerBusy = false; spawnIn = 4;
+    }, delay);
+  }
+  $('#devDay3').addEventListener('click', e=>{ e.stopPropagation(); devScene(3); devSkipMorning(800); });
   $('#devDay4').addEventListener('click', e=>{ e.stopPropagation(); devScene(EP3_DAY); });
   $('#devDay5').addEventListener('click', e=>{ e.stopPropagation(); devScene(EP4_DAY); });
-  $('#devDay6').addEventListener('click', e=>{ e.stopPropagation(); devScene(EP4_DAY+1); });
+  $('#devDay6').addEventListener('click', e=>{ e.stopPropagation(); devScene(EP4_DAY+1); devSkipMorning(1300); });
   $('#devEnding').addEventListener('click', e=>{ e.stopPropagation();
     clearTimeout(PR.timer); $('#prologue').classList.remove('on'); $('#nameScreen').classList.remove('on'); $('#report').classList.remove('on'); closeModal(); closeMinigame();
     const r = $('#receipt'); if(r) r.classList.remove('on');

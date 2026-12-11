@@ -568,3 +568,5 @@
 #titleScreen .tcheck{width:160px;height:160px;flex:none;background:var(--accent);border:10px solid var(--ink);border-radius:36px;display:flex;align-items:center;justify-content:center;transform:rotate(-6deg)}
 #titleScreen .tcheck svg{width:126px;height:126px}
 #titleScreen .tpre{font-size:110px;font-weight:700;color:var(--cream);-webkit-text-stroke:4px var(--ink);paint-order:stroke fill;text-shadow:0 8px 0 var(--ink);transform:rotate(-4deg);margin:20px 0 -10px -560px}
+#dlgSkip{position:absolute;right:66px;top:48px;font-family:inherit;font-size:30px;padding:10px 26px;border:4px solid var(--ink);border-radius:14px;background:transparent;color:var(--ink);cursor:pointer;opacity:.7}
+#dlgSkip:hover{opacity:1;background:rgba(255,181,71,.25)}
