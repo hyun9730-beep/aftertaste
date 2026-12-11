@@ -75,8 +75,8 @@
   // customer sprites, positioned so every head sits at the same spot behind the counter
   const CUST_SPRITES = [
     {src:'img/customer.png',  left:1330, top:310, width:524},
-    {src:'img/customer2.png', left:1346, top:310, width:453},
-    {src:'img/customer3.png', left:1303, top:310, width:491},
+    {src:'img/customer2.png?v=2', left:1346, top:310, width:453},
+    {src:'img/customer3.png?v=2', left:1303, top:310, width:491},
   ];
   // a queue slot is sized for the first sprite; other sprites keep their own proportions
   const slotFor = (sp, sl) => { const k = sl.width / CUST_SPRITES[0].width;
@@ -464,7 +464,7 @@
     MG = {key, iced:key==='iced', steps:['cup', ...(key==='iced'?['ice']:[]), ...(key==='vanilla'?['syrup']:[]), 'shot', ...(milk?['steam']:[]), 'done'], i:0, scoops:0, iceQ:1, pumps:0, syrupQ:1,
       fill:0, target:SHOT_TARGET[key], steam:0, quality:1, raf:0, hold:0};
     $('#mgOrder').textContent = `${DRINKS[key].name} 1잔`;
-    $('#mgWho').textContent = cust && cust.state==='waiting' ? `(손님 주문: ${cust.order.map(k=>ITEM[k].name).join(', ')})` : '';
+    $('#mgWho').textContent = '';
     $('#mgDim').classList.add('on'); $('#mg').classList.add('on');
     sfx.click(); renderStep();
   }

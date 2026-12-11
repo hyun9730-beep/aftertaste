@@ -285,7 +285,7 @@
   #mg .row{display:flex;gap:18px;margin-top:40px;flex-wrap:wrap}
   #mg .btn{font-size:30px;padding:14px 30px}
   #mg .btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
-  #mg .hint{font-size:24px;color:#9b8c78;margin-top:18px}
+  #mg .hint{display:none}
   /* cup drag */
   #mg .zone{width:380px;height:440px;position:relative;flex:none}
   #mg .zone .head{position:absolute;left:90px;top:0;width:200px;height:70px;background:#5a4a3c;border:5px solid var(--ink);border-radius:0 0 18px 18px}
