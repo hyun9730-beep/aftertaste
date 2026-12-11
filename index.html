@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aftertaste</title>
+<title>아무튼, 마감 완료!</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
@@ -31,8 +31,8 @@
   <img id="customer" class="sprite" src="img/customer.png" alt="">
   <img id="manager" class="sprite" src="img/manager.png" alt="점장">
   <!-- coworker art removed for now; add src="img/jihun.png" / "img/yeonju.png" back when the new art arrives -->
-  <img id="coworker" class="sprite noart" alt="지훈">
-  <img id="coworker2" class="sprite noart" alt="연주">
+  <img id="coworker" class="sprite" src="img/jihun.png" alt="지훈">
+  <img id="coworker2" class="sprite" src="img/yeonju.png" alt="연주">
   <img id="lamp" class="sprite" src="img/lamp.png" alt="">
   <div id="counter" class="abs"></div>
   <div id="counterEdge" class="abs"></div>
@@ -71,10 +71,17 @@
   </div>
   <div id="toast" class="card abs"></div>
   <div id="chore" class="card abs"><div class="ct"><span id="choreTxt">매장 청소 중…</span><button id="choreStop">그만두기</button></div><div class="bar"><i id="choreBar"></i></div><div class="cs">작업하는 동안에는 손님을 응대할 수 없어요</div></div>
-  <button id="devEnd" class="abs" title="테스트용: 바로 마감 보고서로 이동">바로 마감 (테스트)</button>
-  <button id="devJump" class="abs devbtn" title="테스트용: 시계를 17:45로">17:45로 이동 (테스트)</button>
-  <button id="devDay3" class="abs devbtn2" style="left:900px">3일차 16:00 거스름돈 (테스트)</button>
-  <button id="devDay4" class="abs devbtn2" style="left:1420px">4일차 점장 추궁 (테스트)</button>
+  <div id="devBar" class="abs">
+    <button id="devEnd" title="테스트용: 바로 마감 보고서로 이동">바로 마감</button>
+    <button id="devJump" class="devbtn" title="테스트용: 2일차 17:45로">2일차 17:45로 이동</button>
+    <button id="devDay3" class="devbtn2">3일차 거스름돈</button>
+    <button id="devDay4" class="devbtn2">4일차 점장 추궁</button>
+    <button id="devDay5" class="devbtn2">5일차 상한 우유</button>
+    <button id="devDay6" class="devbtn2">6일차 리뷰</button>
+    <button id="devDay7" class="devbtn2">7일차 정산금 분실</button>
+    <button id="devEnding" class="devbtn2">엔딩 보기</button>
+    <span class="devnote">← 테스트용 버튼</span>
+  </div>
 
   <!-- overlay -->
   <div id="dim" class="abs"></div>
@@ -96,6 +103,16 @@
   <div id="report" class="abs"></div>
   <div id="modal" class="card abs"></div>
   <!-- first screen: the player's name -->
+  <div id="titleScreen" class="abs">
+    <div class="tinner">
+      <h1 class="tlogo"><span class="tcheck"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6" fill="none" stroke="#321702" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>아무튼, 마감 완료!</h1>
+      <div class="tbtns">
+        <button class="btn primary" id="tStart">시작하기</button>
+        <button class="btn" id="tContinue"><span>이어하기</span><small id="tContinueInfo"></small></button>
+        <button class="btn" id="tSettings">설정</button>
+      </div>
+    </div>
+  </div>
   <div id="nameScreen" class="abs">
     <div class="ncard card">
       <h2>이름이 무엇인가요?</h2>
